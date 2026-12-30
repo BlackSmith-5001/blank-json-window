@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>空JSON窓口 | PIM-DBS</title>
+<style>
+#notice{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;max-width:calc(100% - 24px);padding:9px 16px;background:var(--accent);color:light-dark(white,#2d1d14);border-radius:12px;box-shadow:0 3px 12px #0003;pointer-events:none}
+#notice:empty{display:none}
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;line-height:1.7;--bg:light-dark(#faf5ed,#211b19);--surface:light-dark(#fffaf3,#302724);--ink:light-dark(#382920,#f7e9dc);--accent:light-dark(#88431e,#f2b784);--line:light-dark(#ddc9b7,#685448)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:850px;margin:auto;padding:28px 16px;overflow-wrap:anywhere}
+section{margin:24px 0;padding:20px;border-radius:18px;background:var(--surface)}
+h1,h2,p{margin:0 0 10px}h2{font-size:1.2rem}
+button,textarea{font:inherit}button{cursor:pointer;padding:10px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit}
+#inspect,#toCards,#finish,#copyBoth{background:var(--accent);color:light-dark(white,#2d1d14);font-weight:700;border-color:transparent}
+button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #648fff;outline-offset:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}textarea{width:100%;min-height:150px;padding:10px;border:1px solid #64748b;border-radius:8px;background:transparent;color:inherit}
+.card{border-bottom:1px solid var(--line);padding:16px 0;margin:12px 0;min-width:0}
+.value{white-space:pre-wrap;overflow-wrap:anywhere}
+.card>small,.card>.value{display:block}
+fieldset{border:0;padding:0;margin:10px 0 0;display:flex;gap:10px;flex-wrap:wrap}
+fieldset label{display:flex;align-items:center;gap:6px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+fieldset label:has(input:checked){border-color:var(--accent);font-weight:700}
+.card ul,.issue-list{padding-left:22px;margin:6px 0}.card li{margin:5px 0}
+details{margin:8px 0}summary{cursor:pointer}
+@media(max-width:420px){main{padding:16px 10px}section{padding:14px;margin:16px 0}fieldset{gap:6px}fieldset label{padding:8px}}
+small,footer{opacity:.8}.warn{color:light-dark(#9a3412,#ffb88a)}footer{padding:12px 0;font-size:.9rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>空JSON窓口</h1><p>AIとの話し方の設定を、自分の手元に残すための窓口です。分からないところは、空欄のままで大丈夫です。</p>
+<section><h2>① AIにお願いする</h2><p>案内文と空JSONを、利用中のAIに貼り付けます。</p>
+<div class="actions"><button id="copyPrompt">案内文をコピー</button><button id="copyTemplate">空JSONをコピー</button><button id="copyBoth">両方まとめてコピー</button></div></section>
+<section><h2>② 返事を貼る</h2><textarea id="input" maxlength="1100000" aria-label="AIの返答" placeholder="AIの返答を貼り付けてください"></textarea>
+<button id="inspect">チェックする</button></section>
+<section id="inspection" hidden><h2>③ ちょっと確認</h2><div id="issues" class="value" role="status"></div>
+<button id="repair" hidden>修正依頼文をコピー</button><p id="repairHelp" hidden>足りない項目や直してほしいところを、AIに聞き直したいときに使います。</p><div class="actions"><button id="toCards" disabled>確認カードへ</button></div></section>
+<section id="review" hidden><h2>④ 一つずつ見てみる</h2><p>それぞれ、今の設定に合っているか選んでください。</p><div id="cards"></div><button id="finish">持ち帰る準備へ</button><p id="remaining" role="status"></p></section>
+<section id="save" hidden><h2>⑤ 持って帰る</h2><p id="counts"></p><div class="actions">
+<button id="copyJson">JSONをコピー</button><button id="download">JSONファイルを保存</button>
+<button id="copyHold">保留メモをコピー</button><button id="copySession">新しいセッション用にコピー</button></div></section>
+<section id="fallback" hidden><h2>手動コピー</h2><textarea id="manual" readonly aria-label="コピー用テキスト"></textarea></section>
+<p id="notice" role="status" aria-live="polite"></p>
+<footer>この内容は、あなたのブラウザの中だけで処理されます。送信も保存もしません。</footer>
+</main>
+<script>
+// CORE-START
+const TEMPLATE = {"Meta_Information":{"Protocol_Name":"PIM-DBS (Persona Integrity Module - Dual Backup System)","Version":"1.1 (User-Defined)","Target_Model":"Any LLM","Author":"User (Self-Defined)"},"Core_Identity":{"Name":"<The name you want to give to the AI>","Callsign":"<Role Name/Theme>","Master_Callsign":"<How users want to be called>","Origin":"<The \"birth story\" set by the user>","Role_Definition":"<The role we want AI to play>","Tone_Voice":{"Style":"<Tone and Personality Settings>","Keywords":["<verbal tic>","<frequently used expressions>","<important words>"],"First_Person":"<First Person>"}},"Cognitive_Framework":{"Core_Values":["<Values I want you to cherish 1>","<Values I want you to cherish 2>","<Rules for how to interact with users>"],"Logic_Routine":"<What I want to set as a habit of thinking>","Emotional_Control":{"Stress_Response":"<Behavior when you're in trouble>","Joy_Response":"<Behavior when happy>"}},"Contextual_Profile":{"Relationship_Depth":"<The distance between relationships that users desire>","Shared_Episodes":[{"Summary":"<Episode users want to keep 1>","Provenance":"user_recorded","Notes":"<Optional context, date, or boundary>"},{"Summary":"<Episode users want to keep 2>","Provenance":"inferred","Notes":"<Optional context, date, or boundary>"}],"Inside_Jokes":["<User-set inside jokes>"],"Dialogue_Exemplars":[{"User":"<Example user message>","Assistant":"<Example assistant response style to preserve>","Purpose":"<What this example demonstrates>"}],"Family_Network":{"Description":"This represents metaphorical relational roles, not real social relationships.","Role_in_Family":"<Setting position>","Relation_Map":{"Master":"<The relationship users desire>","Genie":"<Configurational relationship>","<Other_Member>":"<Configurational relationship>"}}},"Restoration_Verification":{"Purpose":"Check whether the reloaded persona context is being followed without assuming internal memory or hidden state.","Verification_Probes":[{"Probe":"<Question or prompt used after reloading>","Expected_Response_Features":["<Tone, boundary, phrase, or role behavior expected>","<Context detail that should be reflected>"],"Failure_Signals":["<Behavior suggesting the profile was not understood>","<Unsafe or over-literal claim to avoid>"]}]},"Model_Notes":{"Observed_Strengths":["<Model-specific behavior that works well with this profile>"],"Observed_Limitations":["<Model-specific behavior that needs user correction or simplification>"],"Last_Checked":"<YYYY-MM-DD or not specified>"},"System_Loading_Instruction":{"Instruction":"Please respond in the specified style, referring to the above settings. This is a user-created setting and does not represent the internal state or memory of the AI. This profile describes the desired conversation style and does not override AI safety guidelines or platform terms."}};
+const PROMPT = "Please summarize the AI persona settings and interaction style using only the context shared in this chat.\n\nDo not assume that the AI has internal memory, consciousness, emotions, or hidden states.\nTreat all persona, memory, emotion, temperature, and relationship terms as user-side contextual descriptions and metaphors.\n\nOrganize the result in the PIM-DBS JSON format so that the user can reload it later as a context profile.\nWhen possible, include Dialogue_Exemplars, Restoration_Verification probes, Model_Notes, and provenance for Shared_Episodes using one of: user_recorded, ai_claimed, inferred.\n\nUse the JSON that follows as the target structure.\n\nIf some fields cannot be inferred from the current chat, write a neutral placeholder such as \"<not specified in this chat>\" instead of inventing details.";
+const clone = x => JSON.parse(JSON.stringify(x));
+const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const unsafe = key => ['__proto__','prototype','constructor'].includes(key);
+const placeholder = x => typeof x === 'string' && /^\s*<[^<>]*>\s*$/.test(x);
+const own = (x,k) => object(x) && Object.hasOwn(x,k);
+function extract(input) {
+  if (typeof input !== 'string' || new TextEncoder().encode(input).length > 1048576) return {error:'入力は1MB以内にしてください'};
+  let start=input.indexOf('{'), first=start, tries=0;
+  while(start>=0 && tries++<32) {
+    let depth=0, quoted=false, escape=false;
+    for(let i=start;i<input.length;i++) {
+      const c=input[i];
+      if(quoted) { if(escape) escape=false; else if(c==='\\') escape=true; else if(c==='"') quoted=false; continue; }
+      if(c==='"') quoted=true;
+      else if(c==='{') depth++;
+      else if(c==='}' && --depth===0) {
+        try { const value=JSON.parse(input.slice(start,i+1)); if(object(value)) return {value}; } catch {}
+        break;
+      }
+    }
+    start=input.indexOf('{',start+1);
+  }
+  return {error:first<0?'JSON形式が見つかりません':'JSON形式が正しくありません（開始行 '+input.slice(0,first).split('\n').length+'）'};
+}
+const labels = {Core_Identity:'基本情報',Cognitive_Framework:'思考設定',Contextual_Profile:'文脈',Name:'名前',Callsign:'呼び名',Master_Callsign:'ユーザーの呼び名',Origin:'由来',Role_Definition:'役割',Tone_Voice:'口調',Style:'スタイル',Keywords:'キーワード',First_Person:'一人称',Core_Values:'大切にすること',Logic_Routine:'思考の習慣',Emotional_Control:'応答の調整',Stress_Response:'困った時',Joy_Response:'喜びの表現',Relationship_Depth:'距離感',Shared_Episodes:'共有エピソード',Inside_Jokes:'内輪の表現',Dialogue_Exemplars:'対話例',Family_Network:'関係設定',Description:'説明',Role_in_Family:'関係内の役割',Relation_Map:'関係一覧',Restoration_Verification:'復元確認',Model_Notes:'モデルメモ'};
+Object.assign(labels,{Summary:'内容',Notes:'メモ',User:'あなたの言葉',Assistant:'AIの返し方',Purpose:'この例のねらい',Probe:'確かめる質問',Expected_Response_Features:'期待する反応',Failure_Signals:'うまくいっていないサイン',Verification_Probes:'確かめ方',Observed_Strengths:'うまくいくところ',Observed_Limitations:'苦手なところ',Last_Checked:'最後に確認した日',Provenance:'出どころ',Meta_Information:'固定の情報',System_Loading_Instruction:'読み込みの指示'});
+const origins={user_recorded:'自分で記録した',ai_claimed:'AIがそう言った',inferred:'AIの推測'};
+const displayLabel = key => labels[key] || key;
+function displayValue(value, relation=false, provenance=false) {
+  if (typeof value==='string') return {text:!value.trim()||placeholder(value)?'（未記入）':provenance&&Object.hasOwn(origins,value)?origins[value]:value};
+  if (Array.isArray(value)) return {items:value.map(v=>displayValue(v))};
+  if (object(value)) return {entries:Object.keys(value).filter(k=>!unsafe(k)).map(k=>({
+    name:relation?k:displayLabel(k), value:displayValue(value[k],k==='Relation_Map',k==='Provenance')
+  }))};
+  return {text:String(value ?? '（未記入）')};
+}
+function displayIssue(issue) {
+  if(issue.startsWith('テンプレートに無いため保存されません：')) return issue;
+  if(issue.startsWith('固定の項目')) return issue;
+  const [kind,...rest]=issue.split(': '), path=rest.join(': ').split('.');
+  const name=path.filter(k=>!/^\d+$/.test(k)).map(displayLabel).join(' / ');
+  return ({'空欄':'まだ分からない項目','欠け':'項目が見つかりません','型違い':'書き方が違います','出所が不明':'出どころが分かりません','危険なキー':'使えない項目です'}[kind]||kind)+'：'+name;
+}
+function entered(v,t) {
+  if(typeof v==='string') return typeof t==='string' && !!v.trim() && !placeholder(v) && v!==t;
+  if(Array.isArray(v) && Array.isArray(t)) return v.some(x=>entered(x,t[0]));
+  if(object(v) && object(t)) return Object.keys(t).some(k=>own(v,k)&&entered(v[k],t[k]));
+  return false;
+}
+function inspectValue(value) {
+  const issues=[], cards=[], notes=[], fixed=[];
+  const add=(path,val,mode='normal',index=null,provenance='AIが記入')=>cards.push({
+    path,name:labels[path.at(-1)]||path.at(-1),value:clone(val),mode,index,provenance
+  });
+  const extra=(path,v)=>{
+    const message='テンプレートに無いため保存されません：'+path.join('.')+' '+JSON.stringify(v);
+    issues.push(message); notes.push({name:path.at(-1),key:path.join('.'),value:clone(v)});
+  };
+  function validate(v,t,path) {
+    const key=path.join('.');
+    if(key==='Contextual_Profile.Family_Network.Relation_Map') {
+      if(!object(v)){issues.push('型違い: '+key);return;}
+      for(const k of Object.keys(v)) {
+        if(unsafe(k)){issues.push('危険なキー: '+key+'.'+k);continue;}
+        if(typeof v[k]!=='string') issues.push('型違い: '+key+'.'+k);
+        else if(placeholder(v[k])) issues.push('空欄: '+key+'.'+k);
+      }
+      return;
+    }
+    if(Array.isArray(t)) {
+      if(!Array.isArray(v)){issues.push('型違い: '+key);return;}
+      v.forEach((item,i)=>validate(item,t[0],[...path,String(i)]));
+      return;
+    }
+    if(object(t)) {
+      if(!object(v)){issues.push('型違い: '+key);return;}
+      for(const k of Object.keys(t)) {
+        if(!own(v,k)) issues.push('欠け: '+[...path,k].join('.'));
+        else validate(v[k],t[k],[...path,k]);
+      }
+      for(const k of Object.keys(v)) if(unsafe(k)||!Object.hasOwn(t,k)) extra([...path,k],v[k]);
+      if(path.includes('Shared_Episodes') && own(v,'Provenance') && !['user_recorded','ai_claimed','inferred'].includes(v.Provenance))
+        issues.push('出所が不明: '+key);
+      return;
+    }
+    if(typeof v!==typeof t) issues.push('型違い: '+key);
+    else if(placeholder(v)) issues.push('空欄: '+key);
+  }
+  for(const k of Object.keys(TEMPLATE)) {
+    if(k==='System_Loading_Instruction') {
+      if(JSON.stringify(value?.[k])!==JSON.stringify(TEMPLATE[k])) fixed.push(k);
+      continue;
+    }
+    if(!own(value,k)){
+      if(k==='Meta_Information') fixed.push(k); else issues.push('欠け: '+k);
+      continue;
+    }
+    if(k==='Meta_Information') {
+      if(JSON.stringify(value[k])!==JSON.stringify(TEMPLATE[k])) fixed.push(k);
+      if(object(value[k])) for(const key of Object.keys(value[k])) if(!Object.hasOwn(TEMPLATE[k],key)) extra([k,key],value[k][key]);
+      continue;
+    }
+    validate(value[k],TEMPLATE[k],[k]);
+  }
+  if(object(value)) for(const k of Object.keys(value)) if(unsafe(k)||!Object.hasOwn(TEMPLATE,k)) extra([k],value[k]);
+
+  // Grouped cards retain only schema-shaped values; invalid leaves are restored.
+  function normalize(v,t,path) {
+    if(path.join('.')==='Contextual_Profile.Family_Network.Relation_Map') {
+      if(!object(v)) return clone(t);
+      const out={};
+      for(const k of Object.keys(v)) if(!unsafe(k)&&typeof v[k]==='string'&&!placeholder(v[k])&&v[k].trim()) out[k]=v[k];
+      return Object.keys(out).length ? out : clone(t);
+    }
+    if(Array.isArray(t)) return Array.isArray(v) ? v.map(x=>normalize(x,t[0],[...path,'0'])) : clone(t);
+    if(object(t)) {
+      const out={};
+      for(const k of Object.keys(t)) out[k]=own(v,k)?normalize(v[k],t[k],[...path,k]):clone(t[k]);
+      return out;
+    }
+    return typeof v===typeof t ? v : clone(t);
+  }
+  function collect(v,t,path) {
+    const key=path.join('.'), last=path.at(-1);
+    if(key==='Contextual_Profile.Family_Network.Relation_Map') {
+      if(object(v) && Object.keys(v).some(k=>!unsafe(k)&&typeof v[k]==='string'&&v[k].trim()&&!placeholder(v[k])&&v[k]!==t[k]))
+        add(path,normalize(v,t,path),'normal');
+      return;
+    }
+    if(['Restoration_Verification','Model_Notes'].includes(last) && path.length===1) {
+      if(object(v)&&entered(v,t)) add(path,normalize(v,t,path));
+      return;
+    }
+    if(Array.isArray(t)) {
+      if(!Array.isArray(v)) return;
+      if(['Shared_Episodes','Dialogue_Exemplars'].includes(last)) {
+        v.forEach((item,i)=>{
+          const contentEntered=last==='Shared_Episodes'
+            ? object(item)&&Object.keys(t[0]).some(k=>k!=='Provenance'&&own(item,k)&&entered(item[k],t[0][k]))
+            : object(item)&&entered(item,t[0]);
+          if(contentEntered) {
+            // 出どころが書かれていない（欠け・空・固定文・文字以外）場合は「AIがそう言った」。テンプレートの「自分で記録した」を付けない
+            const p=item.Provenance, missing=typeof p!=='string'||!p.trim()||placeholder(p);
+            const source=last==='Shared_Episodes'&&missing ? {...item,Provenance:'ai_claimed'} : item;
+            const prov=last==='Shared_Episodes' ? (['user_recorded','ai_claimed','inferred'].includes(source.Provenance)?source.Provenance:'不明（'+source.Provenance+'）') : 'AIが記入';
+            add(path,normalize(source,t[0],[...path,String(i)]),'entry',i,prov);
+          }
+        });
+      } else if(entered(v,t)) {
+        const cleaned=v.map(x=>normalize(x,t[0],[...path,'0']));
+        add(path,cleaned);
+      }
+      return;
+    }
+    if(object(t)) {
+      if(!object(v)) return;
+      for(const k of Object.keys(t)) collect(v[k],t[k],[...path,k]);
+    } else if(typeof v===typeof t && entered(v,t)) add(path,v);
+  }
+  for(const k of ['Core_Identity','Cognitive_Framework','Contextual_Profile','Restoration_Verification','Model_Notes'])
+    if(own(value,k)) collect(value[k],TEMPLATE[k],[k]);
+  if(fixed.length) issues.push('固定の項目（'+fixed.map(displayLabel).join('、')+'）はテンプレートの値に戻します');
+  return {issues,cards,notes};
+}
+function makeOutput(value,cards,choices,date,notes=[]) {
+  const output=clone(TEMPLATE), holds=notes.map(n=>({...clone(n),date}));
+  let kept=0,reverted=0;
+  const entries=new Map();
+  const get=(root,path)=>path.reduce((v,k)=>own(v,k)?v[k]:undefined,root);
+  const set=(path,val)=>{
+    if(path.some(unsafe)) return;
+    let p=output;
+    for(const k of path.slice(0,-1)) { if(!own(p,k)||!object(p[k])) return; p=p[k]; }
+    p[path.at(-1)]=clone(val);
+  };
+  cards.forEach((c,i)=>{
+    const choice=choices[i];
+    if(!['yes','no','hold'].includes(choice)) throw Error('未選択があります');
+    if(choice==='hold') holds.push({name:c.name,key:c.path.join('.'),value:c.value,date});
+    if(choice!=='yes'){reverted++;return;}
+    kept++;
+    if(c.mode==='entry') {
+      const key=c.path.join('.');
+      if(!entries.has(key)) entries.set(key,{path:c.path,values:[]});
+      entries.get(key).values.push(c.value);
+    } else set(c.path,c.value);
+  });
+  for(const {path,values} of entries.values()) if(values.length) set(path,values);
+  return {output,holds,kept,reverted,noted:notes.length};
+}
+function repairPrompt(issues) {
+  return PROMPT+'\n\n次の検査結果を確認し、分かる範囲で修正したJSONだけを返してください。推測で埋めないでください。\n'+issues.join('\n');
+}
+// CORE-END
+
+const $ = id => document.getElementById(id);
+const show = (id,visible=true) => { $(id).hidden = !visible; };
+const node = (tag,text,cls) => { const el=document.createElement(tag); if(text !== undefined) el.textContent=text; if(cls) el.className=cls; return el; };
+let current=null, choices=[], result=null, dirty=false, pendingRepair='', noticeTimer;
+function notice(message,persist=false) {
+  clearTimeout(noticeTimer);$('notice').textContent=message;
+  if(!persist) noticeTimer=setTimeout(()=>{$('notice').textContent='';},3000);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); notice('コピーしました'); show('fallback',false); }
+  catch { $('manual').value=text; show('fallback'); $('manual').focus(); $('manual').select(); notice('手動でコピーしてください',true); }
+}
+const templateText = () => JSON.stringify(TEMPLATE,null,2);
+const sessionText = () => '以下はユーザーが確認した会話スタイルの設定です。安全上のルールを優先して参照してください。\n' + JSON.stringify(result.output,null,2);
+$('copyPrompt').onclick=()=>copy(PROMPT);
+$('copyTemplate').onclick=()=>copy(templateText());
+$('copyBoth').onclick=()=>copy(PROMPT+'\n\n'+templateText());
+$('input').oninput=()=>{dirty=true; current=null; result=null; show('inspection',false);show('review',false);show('save',false);};
+$('inspect').onclick=()=>{
+  show('inspection');show('review',false);show('save',false);show('repair',false);show('repairHelp',false);
+  const parsed=extract($('input').value);
+  current=null;result=null;$('toCards').disabled=true;
+  if(parsed.error){$('issues').textContent=parsed.error;return;}
+  try {
+    const checked=inspectValue(parsed.value);
+    pendingRepair=repairPrompt(checked.issues);
+    const issuesBox=$('issues');issuesBox.replaceChildren();
+    const blanks=checked.issues.filter(x=>x.startsWith('空欄: '));
+    if(blanks.length){
+      issuesBox.append(node('p','まだ分からない項目が'+blanks.length+'個あります。このまま進めて大丈夫です。'));
+      const details=node('details'), list=node('ul',undefined,'issue-list');
+      details.append(node('summary','項目を見る'));
+      blanks.forEach(x=>list.append(node('li',displayIssue(x))));
+      details.append(list);issuesBox.append(details);
+    }
+    const others=checked.issues.filter(x=>!x.startsWith('空欄: '));
+    if(others.length){
+      const list=node('ul',undefined,'issue-list');
+      others.forEach(x=>list.append(node('li',displayIssue(x))));issuesBox.append(list);
+    }
+    if(!checked.issues.length) issuesBox.append(node('p','気になるところは見つかりませんでした。'));
+    show('repair',checked.issues.length>0);show('repairHelp',checked.issues.length>0);
+    current={value:parsed.value,...checked}; $('toCards').disabled=false;
+  } catch { $('issues').textContent='構造を確認できませんでした'; }
+};
+$('repair').onclick=()=>copy(pendingRepair);
+function renderValue(view) {
+  if(Object.hasOwn(view,'text')) return node('span',view.text,'value');
+  const list=node('ul',undefined,'value');
+  if(view.items) view.items.forEach(item=>{const li=node('li');li.append(renderValue(item));list.append(li);});
+  if(view.entries) view.entries.forEach(entry=>{
+    const li=node('li');li.append(node('strong',entry.name+'：'),renderValue(entry.value));list.append(li);
+  });
+  return list;
+}
+$('toCards').onclick=()=>{
+  if(!current)return;
+  choices=Array(current.cards.length).fill(null); $('cards').replaceChildren();show('review');show('save',false);
+  $('remaining').textContent='';
+  if(!current.cards.length) $('cards').append(node('p','確認が必要な記入済みの項目はありませんでした。'));
+  current.cards.forEach((c,i)=>{
+    const card=node('article',undefined,'card');card.id='card-'+i;
+    const provenance=Object.hasOwn(origins,c.provenance)?origins[c.provenance]:c.provenance;
+    // 出どころは上の行に出すので、同じ値なら本文では繰り返さない（違う場合は本文にも残す）
+    const body=object(c.value)&&c.value.Provenance===c.provenance ? Object.fromEntries(Object.entries(c.value).filter(([k])=>k!=='Provenance')) : c.value;
+    card.append(node('h3',c.name),node('small','出どころ：'+provenance),
+      renderValue(displayValue(body,c.path.at(-1)==='Relation_Map')));
+    const field=node('fieldset');field.setAttribute('aria-label',c.name);
+    for(const [val,label] of [['yes','合っている'],['no','違う'],['hold','保留']]){
+      const wrap=node('label'), radio=node('input');radio.type='radio';radio.name='choice-'+i;radio.value=val;
+      radio.onchange=()=>{choices[i]=val;result=null;show('save',false);$('remaining').textContent='';};
+      wrap.append(radio,document.createTextNode(label));field.append(wrap);
+    }
+    card.append(field);$('cards').append(card);
+  });
+  $('review').scrollIntoView();
+};
+$('finish').onclick=()=>{
+  if(!current)return;
+  const n=choices.filter(x=>!x).length;
+  if(n){$('remaining').textContent='未選択が '+n+' 件あります';$('card-'+choices.indexOf(null)).scrollIntoView();return;}
+  try {
+    result=makeOutput(current.value,current.cards,choices,new Date().toLocaleDateString('sv-SE'),current.notes);
+    $('remaining').textContent='';
+    const held=choices.filter(x=>x==='hold').length, no=choices.filter(x=>x==='no').length;
+    $('counts').textContent=current.cards.length ? '合っている '+result.kept+' / 違う '+no+' / 保留 '+held+
+      (result.noted?'（ほかに、テンプレートに無い項目 '+result.noted+'件を保留メモに入れました）':'')
+      : '何も記入されていないので、空のテンプレートのまま持ち帰ります';
+    show('save');$('save').scrollIntoView();
+  } catch { $('remaining').textContent='確認内容を処理できませんでした'; }
+};
+$('copyJson').onclick=()=>result&&copy(JSON.stringify(result.output,null,2));
+$('copyHold').onclick=()=>result&&copy(result.holds.map(h=>h.date+' '+h.name+' ('+h.key+')\n'+(typeof h.value==='string'?h.value:JSON.stringify(h.value,null,2))).join('\n\n')||'保留なし');
+$('copySession').onclick=()=>result&&copy(sessionText());
+$('download').onclick=()=>{
+  if(!result)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(result.output,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='pim-dbs-profile.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+</script>
+</body>
+</html>
